@@ -1,0 +1,365 @@
+openapi: 3.0.3
+info:
+  title: Rating Feedback Service API
+  version: 1.0.0
+  description: >
+    API contract for the Rating & Feedback Service in the BITS ride-hailing
+    microservices assignment. The service owns rider and driver trip ratings,
+    completed-trip validation through Trip Service, feedback text, and rating
+    summaries.
+
+servers:
+  - url: http://localhost:8085
+    description: Local development
+  - url: http://rating-feedback-service:8085
+    description: Docker Compose or Kubernetes service DNS
+
+tags:
+  - name: Health
+  - name: Ratings
+
+paths:
+  /actuator/health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Returns Spring Boot Actuator health status for the service.
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /actuator/prometheus:
+    get:
+      tags:
+        - Health
+      summary: Prometheus metrics
+      description: Returns service and custom rating metrics in Prometheus text exposition format.
+      responses:
+        "200":
+          description: Metrics returned successfully
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: |
+                  # HELP ratings_submitted_total Total number of accepted trip ratings
+                  # TYPE ratings_submitted_total counter
+                  ratings_submitted_total{application="rating-feedback-service"} 3.0
+
+  /v1/trips/{tripId}/rating:
+    post:
+      tags:
+        - Ratings
+      summary: Submit a trip rating
+      description: >
+        Creates a rider-to-driver or driver-to-rider rating for a completed trip.
+        The service rejects ratings when Trip Service cannot verify the trip as
+        `COMPLETED`, when participant types are invalid, or when the same rater
+        has already rated the same target for the same trip.
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRatingRequest"
+            examples:
+              riderRatesDriver:
+                value:
+                  raterType: RIDER
+                  raterId: 1
+                  targetType: DRIVER
+                  targetId: 9
+                  score: 5
+                  feedback: Clean car and smooth pickup.
+      responses:
+        "201":
+          description: Rating accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RatingResponse"
+        "400":
+          description: Validation failed or rating participants are invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Trip was not found by Trip Service
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: Duplicate rating for the same trip, rater, and target
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: Trip is not completed or Trip Service cannot verify rateability
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /v1/trips/{tripId}/ratings:
+    get:
+      tags:
+        - Ratings
+      summary: List ratings for one trip
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      responses:
+        "200":
+          description: Ratings returned successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RatingResponse"
+
+  /v1/ratings:
+    get:
+      tags:
+        - Ratings
+      summary: List all ratings
+      description: Returns imported and submitted ratings ordered by creation time descending.
+      responses:
+        "200":
+          description: Ratings returned successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RatingResponse"
+
+  /v1/ratings/{id}:
+    get:
+      tags:
+        - Ratings
+      summary: Get rating by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Rating UUID.
+          schema:
+            type: string
+            format: uuid
+            example: 6f03bdfa-a785-47c2-a2a8-014e8568e691
+      responses:
+        "200":
+          description: Rating found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RatingResponse"
+        "404":
+          description: Rating not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /v1/ratings/{targetType}/{targetId}/summary:
+    get:
+      tags:
+        - Ratings
+      summary: Get rating summary for rider or driver
+      parameters:
+        - name: targetType
+          in: path
+          required: true
+          description: Participant type being rated.
+          schema:
+            $ref: "#/components/schemas/ParticipantType"
+        - name: targetId
+          in: path
+          required: true
+          description: Rider or driver identifier.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 9
+      responses:
+        "200":
+          description: Rating summary returned successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RatingSummaryResponse"
+        "400":
+          description: Invalid participant type or target ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+components:
+  parameters:
+    TripId:
+      name: tripId
+      in: path
+      required: true
+      description: Trip identifier owned by Trip Service.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        example: 101
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Optional correlation ID propagated to Trip Service and structured logs.
+      schema:
+        type: string
+        example: demo-101
+
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: UP
+
+    ParticipantType:
+      type: string
+      enum:
+        - RIDER
+        - DRIVER
+      example: RIDER
+
+    CreateRatingRequest:
+      type: object
+      required:
+        - raterType
+        - raterId
+        - targetType
+        - targetId
+        - score
+      properties:
+        raterType:
+          $ref: "#/components/schemas/ParticipantType"
+        raterId:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 1
+        targetType:
+          $ref: "#/components/schemas/ParticipantType"
+        targetId:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 9
+        score:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 5
+        feedback:
+          type: string
+          maxLength: 1000
+          nullable: true
+          example: Clean car and smooth pickup.
+
+    RatingResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 6f03bdfa-a785-47c2-a2a8-014e8568e691
+        sourceRatingId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Original CSV rating ID for seeded records.
+          example: 501
+        tripId:
+          type: integer
+          format: int64
+          example: 101
+        raterType:
+          $ref: "#/components/schemas/ParticipantType"
+        raterId:
+          type: integer
+          format: int64
+          example: 1
+        targetType:
+          $ref: "#/components/schemas/ParticipantType"
+        targetId:
+          type: integer
+          format: int64
+          example: 9
+        score:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 5
+        feedback:
+          type: string
+          nullable: true
+          example: Clean car and smooth pickup.
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-04-13T14:12:00Z
+
+    RatingSummaryResponse:
+      type: object
+      properties:
+        targetType:
+          $ref: "#/components/schemas/ParticipantType"
+        targetId:
+          type: integer
+          format: int64
+          example: 9
+        ratingCount:
+          type: integer
+          format: int64
+          example: 12
+        averageScore:
+          type: number
+          format: double
+          example: 4.67
+
+    ApiError:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          example: 2026-04-13T14:12:00Z
+        status:
+          type: integer
+          example: 400
+        error:
+          type: string
+          example: Bad Request
+        message:
+          type: string
+          example: Request validation failed
+        path:
+          type: string
+          example: /v1/trips/101/rating
+        validationErrors:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            score: must be less than or equal to 5

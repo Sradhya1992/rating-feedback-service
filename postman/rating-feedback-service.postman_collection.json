@@ -1,0 +1,233 @@
+{
+  "info": {
+    "_postman_id": "e7154ac2-dc4d-4759-93b3-9a8c6218efa0",
+    "name": "Rating Feedback Service",
+    "description": "Postman collection for the BITS ride-hailing Rating & Feedback Service. Create Rating requires a completed trip unless the service is running with TRIP_SERVICE_MOCK_COMPLETED=true.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('service is healthy', function () {",
+              "  pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/actuator/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "actuator",
+            "health"
+          ]
+        },
+        "description": "Checks Spring Boot Actuator health for Rating & Feedback Service."
+      }
+    },
+    {
+      "name": "Prometheus Metrics",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/actuator/prometheus",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "actuator",
+            "prometheus"
+          ]
+        },
+        "description": "Returns Prometheus metrics, including ratings_submitted_total."
+      }
+    },
+    {
+      "name": "List Ratings",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/ratings",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "ratings"
+          ]
+        },
+        "description": "Returns imported and submitted ratings ordered by creation time descending."
+      }
+    },
+    {
+      "name": "Create Rating",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('rating accepted', function () {",
+              "  pm.response.to.have.status(201);",
+              "});",
+              "const json = pm.response.json();",
+              "if (json.id) pm.collectionVariables.set('ratingId', json.id);",
+              "if (json.tripId) pm.collectionVariables.set('tripId', json.tripId);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-Id",
+            "value": "{{correlationId}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"raterType\": \"RIDER\",\n  \"raterId\": {{riderId}},\n  \"targetType\": \"DRIVER\",\n  \"targetId\": {{driverId}},\n  \"score\": 5,\n  \"feedback\": \"Clean car and smooth pickup.\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/trips/{{tripId}}/rating",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "trips",
+            "{{tripId}}",
+            "rating"
+          ]
+        },
+        "description": "Submits a rider-to-driver rating for a completed trip."
+      }
+    },
+    {
+      "name": "List Ratings By Trip",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/trips/{{tripId}}/ratings",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "trips",
+            "{{tripId}}",
+            "ratings"
+          ]
+        },
+        "description": "Returns all ratings stored for one trip."
+      }
+    },
+    {
+      "name": "Get Rating By Id",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/ratings/{{ratingId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "ratings",
+            "{{ratingId}}"
+          ]
+        },
+        "description": "Fetches one rating by UUID."
+      }
+    },
+    {
+      "name": "Driver Rating Summary",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/ratings/DRIVER/{{driverId}}/summary",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "ratings",
+            "DRIVER",
+            "{{driverId}}",
+            "summary"
+          ]
+        },
+        "description": "Returns rating count and average score for a driver."
+      }
+    },
+    {
+      "name": "Rider Rating Summary",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/ratings/RIDER/{{riderId}}/summary",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "ratings",
+            "RIDER",
+            "{{riderId}}",
+            "summary"
+          ]
+        },
+        "description": "Returns rating count and average score for a rider."
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8085"
+    },
+    {
+      "key": "tripId",
+      "value": "101"
+    },
+    {
+      "key": "ratingId",
+      "value": "6f03bdfa-a785-47c2-a2a8-014e8568e691"
+    },
+    {
+      "key": "riderId",
+      "value": "1"
+    },
+    {
+      "key": "driverId",
+      "value": "9"
+    },
+    {
+      "key": "correlationId",
+      "value": "postman-rating-demo-101"
+    }
+  ]
+}
