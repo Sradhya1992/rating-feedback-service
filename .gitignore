@@ -1,0 +1,11 @@
+.gradle/
+.gradle-local/
+build/
+build-*/
+*.log
+*.pid
+out/
+.classpath
+.project
+.settings/
+/bin/

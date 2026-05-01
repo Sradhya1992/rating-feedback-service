@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rating-feedback-config
+data:
+  SERVER_PORT: "8085"
+  TRIP_SERVICE_BASE_URL: "http://trip-service:8082"
+  TRIP_SERVICE_MOCK_COMPLETED: "false"
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://rating-postgres:5432/ratings"
